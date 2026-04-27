@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TRYN_MODULATOR | MASTER_CORE_v2.3</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.1/p5.js"></script>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #050508; }
+        canvas { display: block; position: absolute; top: 0; left: 0; z-index: 1; }
+        .ui-layer { position: relative; z-index: 100; width: 100%; height: 100vh; pointer-events: none; }
+        
+        .side-bar { position: absolute; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 20px; pointer-events: auto; }
+        .left { left: 25px; }
+        .right { right: 25px; }
+
+        button {
+            background: rgba(10, 10, 15, 0.95); font-family: 'Courier New', monospace;
+            font-size: 12px; text-transform: uppercase; letter-spacing: 3px;
+            cursor: pointer; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); outline: none;
+            padding: 15px; border: 1px solid rgba(255, 255, 255, 0.1); color: #fff; width: 135px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        button:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255,255,255,0.5); transform: scale(1.05); }
+        button.active { border-width: 2px; box-shadow: 0 0 20px currentColor; }
+
+        #reset-btn { position: absolute; top: 25px; left: 50%; transform: translateX(-50%); border-color: #ff4b2b; color: #ff4b2b; pointer-events: auto; width: auto; padding: 10px 25px; }
+        #tryn-btn { 
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); 
+            border-color: #00e5ff; color: #00e5ff; font-weight: bold; pointer-events: auto; 
+            width: auto; min-width: 220px; padding: 15px 40px; 
+        }
+    </style>
+</head>
+<body>
+    <div class="ui-layer">
+        <button id="reset-btn">RESET_VOID</button>
+        
+        <div class="side-bar left">
+            <button onclick="setOp('CYBER', '#00ffff')" id="btn-CYBER">CYBER</button>
+            <button onclick="setOp('BIO', '#a2ff00')" id="btn-BIO">BIO</button>
+        </div>
+
+        <div class="side-bar right">
+            <button onclick="setOp('NEYRO', '#ff00ff')" id="btn-NEYRO">NEYRO</button>
+            <button onclick="setOp('GYDRA', '#0066ff')" id="btn-GYDRA">GYDRA</button>
+        </div>
+
+        <button id="tryn-btn">TRYN_ACTIVATE</button>
+    </div>
+
+    <script>
+        let nodes = [];
+        let isLinked = false;
+        let currentOp = 'CYBER';
+        let opColor = '#00ffff';
+
+        function setup() {
+            createCanvas(windowWidth, windowHeight);
+            setOp('CYBER', '#00ffff');
+            document.getElementById('reset-btn').onclick = () => { nodes = []; isLinked = false; };
+            document.getElementById('tryn-btn').onclick = () => isLinked = !isLinked;
+        }
+
+        function setOp(name, col) {
+            currentOp = name;
+            opColor = col;
+            document.querySelectorAll('.side-bar button').forEach(b => {
+                b.classList.remove('active');
+                b.style.color = '#fff';
+                b.style.borderColor = 'rgba(255,255,255,0.1)';
+            });
+            let actBtn = document.getElementById('btn-' + name);
+            actBtn.classList.add('active');
+            actBtn.style.color = col;
+            actBtn.style.borderColor = col;
+        }
+
+        function draw() {
+            // Вязкость среды (Шлейф)
+            fill(5, 5, 8, 45); 
+            noStroke();
+            rect(0, 0, width, height);
+
+            drawRustGrain();
+
+            for (let node of nodes) {
+                applyOperatorPhysics(node);
+                drawNode(node);
+            }
+
+            if (isLinked && nodes.length > 1) drawTrynLinks();
+        }
+
+        function applyOperatorPhysics(n) {
+            let t = frameCount;
+
+            // ТАКТИЛЬНЫЙ ОТКЛИК (Реакция на Капитана)
+            let dMouse = dist(mouseX, mouseY, n.x, n.y);
+            if (dMouse < 180) {
+                let angle = atan2(n.y - mouseY, n.x - mouseX);
+                let push = map(dMouse, 0, 180, 4, 0);
+                n.x += cos(angle) * push;
+                n.y += sin(angle) * push;
+            }
+
+            if (currentOp === 'CYBER') {
+                let nx = noise(n.seed, t * 0.02) - 0.5;
+                let ny = noise(n.seed + 500, t * 0.02) - 0.5;
+                n.x += (nx > 0 ? 0.7 : -0.7);
+                n.y += (ny > 0 ? 0.7 : -0.7);
+
+            } else if (currentOp === 'BIO') {
+                // ВИТИЕВАТЫЙ ДРЕЙФ вокруг "Точки Сборки" (Якорь)
+                let speed = 0.008;
+                let rX = 30 + noise(n.seed) * 60;
+                let rY = 30 + noise(n.seed + 100) * 60;
+                let angle = t * speed + (n.seed * 15);
+                
+                let targetX = n.originX + cos(angle) * rX * noise(n.seed, t * 0.005);
+                let targetY = n.originY + sin(angle * 0.8) * rY * noise(n.seed + 50, t * 0.005);
+                
+                n.x = lerp(n.x, targetX, 0.05);
+                n.y = lerp(n.y, targetY, 0.05);
+
+            } else if (currentOp === 'NEYRO') {
+                // ПОИСК АНОМАЛИЙ: Резкие микро-скачки
+                if (random(1) > 0.93) {
+                    n.targetX = (noise(n.seed, t * 0.5) - 0.5) * 45;
+                    n.targetY = (noise(n.seed + 120, t * 0.5) - 0.5) * 45;
+                }
+                n.x += (n.targetX || 0) * 0.12;
+                n.y += (n.targetY || 0) * 0.12;
+                n.targetX *= 0.8; n.targetY *= 0.8;
+
+            } else if (currentOp === 'GYDRA') {
+                // МНОГОГОЛОВОСТЬ: Индивидуальные орбиты
+                let speed = 0.025 + noise(n.seed) * 0.02;
+                let ampX = 2 + noise(n.seed + 5) * 3;
+                let ampY = 2 + noise(n.seed + 15) * 3;
+                n.x += cos(t * speed + n.seed) * ampX;
+                n.y += sin(t * speed * 0.7 + n.seed) * ampY;
+            }
+        }
+
+        function drawNode(n) {
+            push();
+            let pulseRate = (currentOp === 'NEYRO') ? 0.25 : 0.07;
+            let pulse = sin(frameCount * pulseRate + n.seed) * 5;
+            drawingContext.shadowBlur = 15 + pulse;
+            drawingContext.shadowColor = opColor;
+            fill(opColor);
+            noStroke();
+            ellipse(n.x, n.y, 7 + pulse / 2);
+            pop();
+        }
+
+        function drawTrynLinks() {
+            noFill();
+            for (let i = 0; i < nodes.length; i++) {
+                for (let j = i + 1; j < nodes.length; j++) {
+                    let d = dist(nodes[i].x, nodes[i].y, nodes[j].x, nodes[j].y);
+                    if (d < 450) {
+                        let strokeCol = color(opColor);
+                        strokeCol.setAlpha(map(d, 0, 450, 180, 0));
+                        stroke(strokeCol);
+                        strokeWeight(currentOp === 'CYBER' ? 1 : map(d, 0, 450, 3, 0.5));
+                        
+                        let midX = (nodes[i].x + nodes[j].x) / 2;
+                        let midY = (nodes[i].y + nodes[j].y) / 2;
+                        let nVal = noise(nodes[i].seed, nodes[j].seed, frameCount * 0.01);
+                        let bend = (currentOp === 'BIO') ? 0.9 : 0.45;
+                        let offset = d * bend * (nVal - 0.5);
+
+                        if (currentOp === 'CYBER') {
+                            line(nodes[i].x, nodes[i].y, nodes[j].x, nodes[j].y);
+                        } else {
+                            beginShape();
+                            vertex(nodes[i].x, nodes[i].y);
+                            quadraticVertex(midX + offset * 5, midY + offset * 5, nodes[j].x, nodes[j].y);
+                            endShape();
+                        }
+                    }
+                }
+            }
+        }
+
+        function mousePressed() {
+            // Ограничение зоны спавна, чтобы не кликать по кнопкам
+            if (mouseX > 150 && mouseX < width - 150 && mouseY > 80 && mouseY < height - 100) {
+                nodes.push({ 
+                    x: mouseX, 
+                    y: mouseY, 
+                    originX: mouseX, 
+                    originY: mouseY, 
+                    seed: random(20000) 
+                });
+            }
+        }
+
+        function drawRustGrain() {
+            stroke(255, 10);
+            for (let i = 0; i < 20; i++) point(random(width), random(height));
+        }
+
+        function windowResized() { resizeCanvas(windowWidth, windowHeight); }
+    </script>
+</body>
+</html>
